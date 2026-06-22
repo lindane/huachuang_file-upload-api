@@ -50,3 +50,25 @@ def get_all_files():
     rows = cursor.fetchall()
     conn.close()
     return [dict(row) for row in rows]
+
+
+def get_file_by_id(file_id):
+    conn = get_conn()
+    cursor = conn.cursor()
+    cursor.execute(
+        'SELECT id, filename, filepath, size, uploaded_at FROM files WHERE id = ?',
+        (file_id,)
+    )
+    row = cursor.fetchone()
+    conn.close()
+    return dict(row) if row else None
+
+
+def delete_file(file_id):
+    conn = get_conn()
+    cursor = conn.cursor()
+    cursor.execute('DELETE FROM files WHERE id = ?', (file_id,))
+    affected = cursor.rowcount
+    conn.commit()
+    conn.close()
+    return affected > 0

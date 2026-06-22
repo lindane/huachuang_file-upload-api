@@ -1,10 +1,10 @@
 import os
 from datetime import datetime
 
-from flask import Flask, request, jsonify
+from flask import Flask, request, jsonify, send_from_directory
 
 from config import UPLOAD_FOLDER, ALLOWED_EXTENSIONS, MAX_CONTENT_LENGTH
-from models import init_db, insert_file, get_all_files
+from models import init_db, insert_file, get_all_files, get_file_by_id, delete_file
 
 app = Flask(__name__)
 app.config['MAX_CONTENT_LENGTH'] = MAX_CONTENT_LENGTH
@@ -12,6 +12,19 @@ app.config['MAX_CONTENT_LENGTH'] = MAX_CONTENT_LENGTH
 
 def allowed_file(filename):
     return '.' in filename and filename.rsplit('.', 1)[1].lower() in ALLOWED_EXTENSIONS
+
+
+MIME_TYPES = {
+    'txt': 'text/plain',
+    'pdf': 'application/pdf',
+    'png': 'image/png',
+    'jpg': 'image/jpeg'
+}
+
+
+def get_content_type(filename):
+    ext = filename.rsplit('.', 1)[1].lower()
+    return MIME_TYPES.get(ext, 'application/octet-stream')
 
 
 def generate_unique_filename(date_dir, filename):
@@ -70,6 +83,43 @@ def list_files():
     for f in files:
         f['size'] = format_size(f['size'])
     return jsonify(files), 200
+
+
+@app.route('/files/<file_id>', methods=['GET'])
+def download_file(file_id):
+    file_info = get_file_by_id(file_id)
+    if not file_info:
+        return jsonify({'error': '文件不存在'}), 404
+
+    directory = os.path.dirname(file_info['filepath'])
+    filename = os.path.basename(file_info['filepath'])
+    mimetype = get_content_type(file_info['filename'])
+
+    return send_from_directory(
+        directory,
+        filename,
+        as_attachment=True,
+        download_name=file_info['filename'],
+        mimetype=mimetype
+    )
+
+
+@app.route('/files/<file_id>', methods=['DELETE'])
+def delete_file_route(file_id):
+    file_info = get_file_by_id(file_id)
+    if not file_info:
+        return jsonify({'error': '文件不存在'}), 404
+
+    if os.path.exists(file_info['filepath']):
+        os.remove(file_info['filepath'])
+
+    delete_file(file_id)
+
+    return jsonify({
+        'message': '删除成功',
+        'id': file_id,
+        'filename': file_info['filename']
+    }), 200
 
 
 @app.errorhandler(413)
