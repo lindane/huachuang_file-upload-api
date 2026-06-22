@@ -52,6 +52,18 @@ def get_all_files():
     return [dict(row) for row in rows]
 
 
+def get_files_by_type(file_type):
+    conn = get_conn()
+    cursor = conn.cursor()
+    cursor.execute(
+        "SELECT filename, size, uploaded_at FROM files WHERE filename LIKE ? ORDER BY uploaded_at DESC",
+        (f'%.{file_type}',)
+    )
+    rows = cursor.fetchall()
+    conn.close()
+    return [dict(row) for row in rows]
+
+
 def get_file_by_id(file_id):
     conn = get_conn()
     cursor = conn.cursor()

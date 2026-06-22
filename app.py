@@ -4,7 +4,7 @@ from datetime import datetime
 from flask import Flask, request, jsonify, send_from_directory
 
 from config import UPLOAD_FOLDER, ALLOWED_EXTENSIONS, MAX_CONTENT_LENGTH
-from models import init_db, insert_file, get_all_files, get_file_by_id, delete_file
+from models import init_db, insert_file, get_all_files, get_files_by_type, get_file_by_id, delete_file
 
 app = Flask(__name__)
 app.config['MAX_CONTENT_LENGTH'] = MAX_CONTENT_LENGTH
@@ -77,9 +77,59 @@ def upload_file():
     }), 200
 
 
+@app.route('/upload/batch', methods=['POST'])
+def upload_batch():
+    files = request.files.getlist('files')
+
+    if not files:
+        return jsonify({'error': '未找到文件字段'}), 400
+
+    date_str = datetime.now().strftime('%Y-%m-%d')
+    date_dir = os.path.join(UPLOAD_FOLDER, date_str)
+    os.makedirs(date_dir, exist_ok=True)
+
+    success = []
+    failed = []
+
+    for file in files:
+        if file.filename == '':
+            failed.append({'filename': '', 'reason': '未选择文件'})
+            continue
+
+        if not allowed_file(file.filename):
+            failed.append({'filename': file.filename, 'reason': '不支持的文件类型，仅允许 .txt .pdf .png .jpg'})
+            continue
+
+        file.seek(0, 2)
+        file_size = file.tell()
+        file.seek(0)
+
+        if file_size > MAX_CONTENT_LENGTH:
+            failed.append({'filename': file.filename, 'reason': '文件超过大小限制，最大 16MB'})
+            continue
+
+        unique_filename = generate_unique_filename(date_dir, file.filename)
+        filepath = os.path.join(date_dir, unique_filename)
+
+        file.save(filepath)
+        saved_size = os.path.getsize(filepath)
+
+        file_id, saved_name = insert_file(unique_filename, filepath, saved_size)
+        success.append({'id': file_id, 'filename': saved_name})
+
+    return jsonify({
+        'success': success,
+        'failed': failed
+    }), 200
+
+
 @app.route('/files', methods=['GET'])
 def list_files():
-    files = get_all_files()
+    file_type = request.args.get('type')
+    if file_type:
+        files = get_files_by_type(file_type)
+    else:
+        files = get_all_files()
     for f in files:
         f['size'] = format_size(f['size'])
     return jsonify(files), 200
