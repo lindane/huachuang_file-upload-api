@@ -14,6 +14,23 @@ def allowed_file(filename):
     return '.' in filename and filename.rsplit('.', 1)[1].lower() in ALLOWED_EXTENSIONS
 
 
+def generate_unique_filename(date_dir, filename):
+    base, ext = os.path.splitext(filename)
+    candidate = filename
+    counter = 1
+    while os.path.exists(os.path.join(date_dir, candidate)):
+        candidate = f'{base}_{counter}{ext}'
+        counter += 1
+    return candidate
+
+
+def format_size(size_bytes):
+    if size_bytes >= 1024 * 1024:
+        return f'{round(size_bytes / (1024 * 1024), 1)} MB'
+    else:
+        return f'{round(size_bytes / 1024, 1)} KB'
+
+
 @app.route('/upload', methods=['POST'])
 def upload_file():
     if 'file' not in request.files:
@@ -32,19 +49,14 @@ def upload_file():
     os.makedirs(date_dir, exist_ok=True)
 
     filename = file.filename
-    filepath = os.path.join(date_dir, filename)
 
-    base, ext = os.path.splitext(filename)
-    counter = 1
-    while os.path.exists(filepath):
-        filename = f'{base}_{counter}{ext}'
-        filepath = os.path.join(date_dir, filename)
-        counter += 1
+    unique_filename = generate_unique_filename(date_dir, filename)
+    filepath = os.path.join(date_dir, unique_filename)
 
     file.save(filepath)
     file_size = os.path.getsize(filepath)
 
-    file_id, saved_name = insert_file(filename, filepath, file_size)
+    file_id, saved_name = insert_file(unique_filename, filepath, file_size)
 
     return jsonify({
         'id': file_id,
@@ -55,6 +67,8 @@ def upload_file():
 @app.route('/files', methods=['GET'])
 def list_files():
     files = get_all_files()
+    for f in files:
+        f['size'] = format_size(f['size'])
     return jsonify(files), 200
 
 
